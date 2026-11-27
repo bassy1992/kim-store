@@ -1,0 +1,63 @@
+name: kim-store
+
+services:
+  - name: backend
+    dockerfile_path: back/Dockerfile
+    source_dir: back
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    routes:
+      - path: /api
+      - path: /admin
+      - path: /static
+      - path: /media
+    health_check:
+      http_path: /api/
+    envs:
+      - key: SECRET_KEY
+        type: SECRET
+        scope: RUN_TIME
+      - key: DEBUG
+        value: "False"
+        scope: RUN_TIME
+      - key: DATABASE_URL
+        type: SECRET
+        scope: RUN_TIME
+      - key: CORS_ALLOWED_ORIGINS
+        type: SECRET
+        scope: RUN_TIME
+      - key: CSRF_TRUSTED_ORIGINS
+        type: SECRET
+        scope: RUN_TIME
+      - key: AWS_S3_ENDPOINT_URL
+        type: SECRET
+        scope: RUN_TIME
+      - key: AWS_ACCESS_KEY_ID
+        type: SECRET
+        scope: RUN_TIME
+      - key: AWS_SECRET_ACCESS_KEY
+        type: SECRET
+        scope: RUN_TIME
+      - key: AWS_STORAGE_BUCKET_NAME
+        type: SECRET
+        scope: RUN_TIME
+      - key: AWS_S3_REGION_NAME
+        value: sfo3
+        scope: RUN_TIME
+      - key: AWS_S3_CUSTOM_DOMAIN
+        type: SECRET
+        scope: RUN_TIME
+
+  - name: frontend
+    dockerfile_path: front/Dockerfile
+    source_dir: front
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    routes:
+      - path: /
+    envs:
+      - key: VITE_API_URL
+        value: /api
+        scope: BUILD_TIME

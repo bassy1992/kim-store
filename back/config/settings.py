@@ -26,7 +26,13 @@ SECRET_KEY = config('SECRET_KEY', default='django-insecure-y6oez^lqs5+wkq4tij39#
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config('DEBUG', default=True, cast=bool)
 
-ALLOWED_HOSTS = ['*']  # Allow all hosts for debugging
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in config('ALLOWED_HOSTS', default='localhost,127.0.0.1').split(',')
+    if host.strip()
+]
+if DEBUG:
+    ALLOWED_HOSTS.append('*')
 
 # CSRF Settings
 CSRF_TRUSTED_ORIGINS = [
@@ -233,12 +239,13 @@ if CLOUDINARY_CLOUD_NAME:
     except ImportError:
         pass  # Cloudinary not installed, skip
 
-# Railway S3-compatible storage for media files (alternative option)
+# S3-compatible storage for persistent media uploads (DigitalOcean Spaces, etc.)
 AWS_S3_ENDPOINT_URL = config('AWS_S3_ENDPOINT_URL', default=None)
 AWS_ACCESS_KEY_ID = config('AWS_ACCESS_KEY_ID', default=None)
 AWS_SECRET_ACCESS_KEY = config('AWS_SECRET_ACCESS_KEY', default=None)
 AWS_STORAGE_BUCKET_NAME = config('AWS_STORAGE_BUCKET_NAME', default=None)
 AWS_S3_REGION_NAME = config('AWS_S3_REGION_NAME', default='auto')
+AWS_S3_CUSTOM_DOMAIN = config('AWS_S3_CUSTOM_DOMAIN', default=None)
 AWS_S3_SIGNATURE_VERSION = 's3v4'
 AWS_S3_FILE_OVERWRITE = False
 AWS_DEFAULT_ACL = None  # Don't set ACL - use bucket policy
@@ -248,8 +255,19 @@ AWS_QUERYSTRING_EXPIRE = 3600  # URLs expire in 1 hour
 
 # Use S3 if configured and Cloudinary is not set up
 if AWS_S3_ENDPOINT_URL and 'cloudinary_storage' not in INSTALLED_APPS:
-    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
-    MEDIA_URL = f'{AWS_S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}/'
+    STORAGES = {
+        'default': {
+            'BACKEND': 'storages.backends.s3boto3.S3Boto3Storage',
+        },
+        'staticfiles': {
+            'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+        },
+    }
+    MEDIA_URL = (
+        f'https://{AWS_S3_CUSTOM_DOMAIN}/'
+        if AWS_S3_CUSTOM_DOMAIN
+        else f'{AWS_S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}/'
+    )
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
