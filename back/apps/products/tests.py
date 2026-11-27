@@ -1,8 +1,100 @@
-from django.test import TestCase
+import io
+from unittest.mock import patch
+
+from PIL import Image
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APITestCase
 from rest_framework import status
 from django.contrib.auth.models import User
+from config.storage import WebPImageStorage
 from .models import Category, Product, ProductImage
+
+
+class WebPImageStorageTests(SimpleTestCase):
+    def _save_upload(self, filename, image_format, mode, color):
+        image_buffer = io.BytesIO()
+        Image.new(mode, (8, 8), color=color).save(image_buffer, format=image_format)
+        uploaded_file = SimpleUploadedFile(
+            filename,
+            image_buffer.getvalue(),
+            content_type=f'image/{image_format.lower()}',
+        )
+        expected_name = f'products/{filename.rsplit(".", 1)[0]}.webp'
+
+        with (
+            patch.object(
+                WebPImageStorage,
+                'get_available_name',
+                return_value=expected_name,
+            ),
+            patch.object(
+                WebPImageStorage,
+                '_save',
+                return_value=expected_name,
+            ) as save,
+        ):
+            saved_name = WebPImageStorage().save(
+                f'products/{filename}', uploaded_file
+            )
+            saved_content = save.call_args.args[1]
+            saved_content.seek(0)
+            saved_bytes = saved_content.read()
+
+        return saved_name, saved_bytes
+
+    def test_jpeg_and_png_uploads_are_saved_as_webp(self):
+        test_images = (
+            ('product.jpg', 'JPEG', 'RGB', (40, 80, 120)),
+            ('product.jpeg', 'JPEG', 'RGB', (40, 80, 120)),
+            ('product.png', 'PNG', 'RGBA', (255, 0, 0, 0)),
+        )
+        for filename, image_format, mode, color in test_images:
+            with self.subTest(filename=filename):
+                saved_name, saved_bytes = self._save_upload(
+                    filename, image_format, mode, color
+                )
+
+                self.assertEqual(
+                    saved_name, f'products/{filename.rsplit(".", 1)[0]}.webp'
+                )
+                with Image.open(io.BytesIO(saved_bytes)) as saved_image:
+                    self.assertEqual(saved_image.format, 'WEBP')
+                    if image_format == 'PNG':
+                        self.assertEqual(saved_image.getpixel((0, 0))[3], 0)
+
+    def test_other_file_types_are_passed_through_unchanged(self):
+        for filename, content_type in (
+            ('product.webp', 'image/webp'),
+            ('document.pdf', 'application/pdf'),
+        ):
+            with self.subTest(filename=filename):
+                original_bytes = b'unchanged upload'
+                uploaded_file = SimpleUploadedFile(
+                    filename, original_bytes, content_type=content_type
+                )
+                expected_name = f'products/{filename}'
+
+                with (
+                    patch.object(
+                        WebPImageStorage,
+                        'get_available_name',
+                        return_value=expected_name,
+                    ),
+                    patch.object(
+                        WebPImageStorage,
+                        '_save',
+                        return_value=expected_name,
+                    ) as save,
+                ):
+                    saved_name = WebPImageStorage().save(
+                        f'products/{filename}', uploaded_file
+                    )
+                    saved_content = save.call_args.args[1]
+                    saved_content.seek(0)
+
+                self.assertEqual(saved_name, f'products/{filename}')
+                self.assertEqual(saved_content.read(), original_bytes)
 
 
 class ProductModelTest(TestCase):
